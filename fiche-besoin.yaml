@@ -1,0 +1,86 @@
+# Fiche besoin - Veille IA pour KILIMA Finance S.A.
+# Projet final Veille technologique M1 - Spécialité IABD - Groupe 8
+
+sujet: >
+  Sécurité, gouvernance et qualité des assistants d'IA (LLM, RAG) dans une
+  microfinance : menaces, bonnes pratiques, outils et réglementation.
+
+contexte_audit:
+  entreprise: KILIMA Finance S.A. (Cameroun, EMF 2e catégorie, entreprise fictive)
+  constat: >
+    Maturité IA 0,3/5. L'assistant Nyo (RAG + LLM étranger) expose les données KYC
+    à tout agent, n'a aucun filtre anti-injection, pas de mesure de qualité,
+    et les agents utilisent ChatGPT, Gemini et Claude en comptes privés.
+  ecarts_suivis: [F1, F2, F3, F4, F5, F6, F7, F8, F9]
+  recommandations_suivies: [R9, R10, R11, R12, R22, R23, R24, R25, R26]
+
+destinataire:
+  principal: Directeur général de KILIMA Finance
+  secondaire: Futur RSSI et futur référent IA (R13, R24)
+  profil: Décideurs non techniques, peu de temps, besoin d'actions claires
+
+decision_visee: >
+  Choisir chaque semaine quoi corriger, tester ou adopter pour sécuriser Nyo
+  et encadrer l'usage des IA publiques avant le lancement de KILIMA Banking (2027).
+
+questions_de_veille:
+  - Quelles nouvelles attaques visent les assistants LLM et RAG (injection de prompt, fuite de données, empoisonnement) ?
+  - Quelles failles touchent les outils que Nyo pourrait utiliser (frameworks RAG, bases vectorielles, API de LLM) ?
+  - Quels outils ou méthodes permettent de filtrer, tester et évaluer un assistant RAG ?
+  - Quels textes encadrent l'IA et les données personnelles (Cameroun 2024, COBAC, ISO/IEC 42001, AI Act, NIST AI RMF) ?
+  - Quelles offres d'IA d'entreprise sous contrat pourraient remplacer les comptes privés ?
+
+perimetre:
+  inclus:
+    - Sécurité des LLM et du RAG (OWASP Top 10 LLM, MITRE ATLAS)
+    - Vulnérabilités des frameworks et bases vectorielles (LangChain, LlamaIndex, Chroma, etc.)
+    - Évaluation et qualité des assistants RAG (hallucinations, mesures, tests)
+    - Anonymisation et protection des données personnelles dans les systèmes d'IA
+    - Gouvernance de l'IA (ISO/IEC 42001, NIST AI RMF, politiques d'usage)
+    - Réglementation données et IA (Cameroun, COBAC, Europe pour les fournisseurs)
+    - IA dans le crédit et la fraude en microfinance
+  exclus:
+    - Audit financier et comptable
+    - Stratégie commerciale
+    - Filiales étrangères du groupe
+    - Actualité IA grand public sans lien avec la sécurité ou la gouvernance
+    - Annonces marketing de produits sans détail technique
+
+frequence:
+  collecte: chaque jour (n8n, 7 h)
+  qualification: tous les jours ou tous les deux jours (registre Google Sheets)
+  export: chaque lundi 8 h (n8n)
+  brief: chaque lundi 9 h (Hermes), relu puis publié le jour même
+
+livrable:
+  format: Brief hebdomadaire d'une page maximum, en Markdown, publié dans Notion
+  contenu:
+    - 3 à 5 faits marquants de la semaine, une ligne chacun, avec la source
+    - Pour chaque fait : ce que ça change pour KILIMA et l'action proposée
+    - Les urgents de la semaine
+    - Mise à jour du Radar (adopter, essayer, évaluer, attendre)
+  canal_alerte: Telegram (urgents et brief publié)
+
+criteres_urgent:
+  - Faille activement exploitée dans un outil LLM, RAG ou une base vectorielle
+  - Technique d'attaque publiée qui marche contre un assistant RAG sans filtre
+  - Fuite de données liée à une IA publique (ChatGPT, Gemini, Claude)
+  - Nouveau texte réglementaire camerounais ou COBAC sur l'IA ou les données
+
+grille_qualification:
+  total: 10
+  criteres:
+    pertinence_kilima: "0 à 3 : touche-t-il un écart F1 à F9 de l'audit ?"
+    fiabilite_source: "0 à 2 : source primaire (2), secondaire reconnue (1), autre (0)"
+    actionnable: "0 à 3 : débouche-t-il sur une action concrète pour KILIMA ?"
+    nouveaute: "0 à 2 : information nouvelle, pas une redite"
+  regle_decision: "retenu si score >= 6, sinon écarté"
+
+radar:
+  anneaux: [adopter, essayer, évaluer, attendre]
+
+confidentialite:
+  - Seuls des contenus publics sont envoyés au modèle cloud gratuit
+  - Les notes personnelles du coffre Obsidian ne sont jamais envoyées au modèle
+  - Aucune donnée réelle ou interne de KILIMA dans les prompts
+  - Secrets dans .env (ignoré par Git) et dans les credentials n8n
