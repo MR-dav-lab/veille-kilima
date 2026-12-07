@@ -1,0 +1,265 @@
+{
+  "name": "Veille KILIMA - 1 Collecte quotidienne",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "d85e89d6-489a-4e8f-9d5a-90c6444ba3a6",
+      "name": "Chaque jour à 7 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "9def0640-b34d-4f2c-96d8-0e784622cc7a",
+      "name": "Test manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Liste des sources avec flux (voir sources.md)\nconst sources = [\n  'https://www.cert.ssi.gouv.fr/feed/',\n  'https://rss.arxiv.org/rss/cs.CR',\n  'https://simonwillison.net/atom/everything/',\n  'https://huggingface.co/blog/feed.xml',\n  'https://feeds.feedburner.com/TheHackersNews',\n  'https://github.com/langchain-ai/langchain/releases.atom',\n  'https://github.com/mitre-atlas/atlas-data/releases.atom',\n  // Veille réglementaire\n  'https://www.edpb.europa.eu/feed/news_fr',\n  'https://news.google.com/rss/search?q=COBAC+OR+BEAC+microfinance&hl=fr&gl=CM&ceid=CM:fr',\n  'https://news.google.com/rss/search?q=Cameroun+%22donn%C3%A9es+personnelles%22+OR+cybers%C3%A9curit%C3%A9&hl=fr&gl=CM&ceid=CM:fr',\n  'https://news.google.com/rss/search?q=%22AI+Act%22+OR+%22ISO+42001%22+OR+%22NIST+AI%22&hl=fr&gl=FR&ceid=FR:fr',\n];\nreturn sources.map(url => ({ json: { url } }));\n"
+      },
+      "id": "362d1974-05b7-4dd3-8940-003623ee2b26",
+      "name": "Liste des sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "id": "b018d9dd-e4f9-40ec-83e6-4d572084a2f8",
+      "name": "Lire les flux RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise chaque élément et propose une catégorie (v1 : règles par mots-clés)\nconst noms = {\n  'cert.ssi.gouv.fr': 'CERT-FR',\n  'arxiv.org': 'arXiv cs.CR',\n  'simonwillison.net': 'Simon Willison',\n  'huggingface.co': 'Hugging Face Blog',\n  'thehackernews.com': 'The Hacker News',\n  'feedburner.com': 'The Hacker News',\n  'github.com/langchain-ai': 'LangChain (versions)',\n  'github.com/mitre-atlas': 'MITRE ATLAS',\n  'edpb.europa.eu': 'EDPB (CEPD)',\n  'news.google.com': 'Google News (réglementaire)',\n};\nconst nomSource = (lien) => {\n  for (const cle of Object.keys(noms)) if (lien.includes(cle)) return noms[cle];\n  return 'Autre';\n};\n\nconst IA = /(\\bllm|\\bia\\b|\\bai\\b|intelligence artificielle|artificial intelligence|gpt|chatgpt|gemini|claude|copilot|\\brag\\b|retrieval|langchain|llama|agent|embedding|vector|modèle de langage|language model|machine learning)/i;\nconst SECU = /(vuln|faille|exploit|cve-|injection|leak|fuite|breach|malware|attaque|attack|jailbreak|poison|exfiltr|backdoor|ransomware|phishing|hameçonnage)/i;\nconst GRAVE = /(actively exploited|activement exploit|zero[- ]?day|0-day|critical|critique|data leak|fuite de données|breach|exfiltr|ransomware)/i;\nconst REGLE = /(\\bloi\\b|décret|règlement|regulation|ai act|rgpd|gdpr|données personnelles|personal data|protection des données|data protection|42001|nist ai|ai rmf|conformité|compliance|sanction|amende|fined|guidelines|lignes directrices|cobac|beac|instruction)/i;\nconst CMR = /(cameroun|cameroon|cobac|beac|cemac|antic)/i;\nconst DATA = /(données|data|cyber|numérique|digital|informatique)/i;\nconst FINANCE = /(bank|banque|fintech|microfinance|mobile money|payment|paiement|sim swap|fraud|fraude|kyc)/i;\n\nconst limite = new Date(Date.now() - 3 * 24 * 3600 * 1000); // 3 derniers jours\nconst sortie = [];\n\nfor (const item of $input.all()) {\n  const j = item.json;\n  if (j.error) continue; // flux indisponible ce jour-là\n  const titre = (j.title || '').toString().replace(/\\s+/g, ' ').trim();\n  const lien = (j.link || j.guid || '').toString().trim();\n  if (!titre || !lien) continue;\n\n  const brut = j.isoDate || j.pubDate || j.date || '';\n  const d = brut ? new Date(brut) : null;\n  if (d && !isNaN(d) && d < limite) continue;\n  const date = d && !isNaN(d) ? d.toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10);\n\n  const texte = `${titre} ${(j.contentSnippet || j.summary || '').toString().slice(0, 500)}`;\n  const ia = IA.test(texte), secu = SECU.test(texte), grave = GRAVE.test(texte), fin = FINANCE.test(texte);\n  const regle = REGLE.test(texte), cmr = CMR.test(texte), data = DATA.test(texte);\n\n  let categorie_ia = 'hors sujet';\n  let raison = 'Sans lien avec la sécurité ou la gouvernance de l\\'IA';\n  if (ia && secu && grave) { categorie_ia = 'urgent'; raison = 'Faille ou fuite grave touchant un système d\\'IA'; }\n  else if (cmr && regle && (ia || data)) { categorie_ia = 'urgent'; raison = 'Nouveau texte camerounais ou COBAC sur l\\'IA ou les données'; }\n  else if (cmr && regle) { categorie_ia = 'à lire'; raison = 'Réglementation financière CEMAC / COBAC'; }\n  else if (regle && (ia || data)) { categorie_ia = 'à lire'; raison = 'Veille réglementaire IA et données personnelles'; }\n  else if (ia && secu) { categorie_ia = 'à lire'; raison = 'Sécurité des systèmes d\\'IA (Nyo, IA publiques)'; }\n  else if (ia) { categorie_ia = 'à lire'; raison = 'Évolution des modèles ou outils d\\'IA'; }\n  else if (secu && (grave || fin)) { categorie_ia = 'à lire'; raison = 'Menace pour le SI ou la finance'; }\n\n  const source = nomSource(lien);\n  // arXiv publie beaucoup : on ne garde que ce qui touche l'IA\n  if (source === 'arXiv cs.CR' && categorie_ia === 'hors sujet') continue;\n\n  sortie.push({ json: { date, source, titre, lien, categorie_ia, raison } });\n}\nreturn sortie;\n"
+      },
+      "id": "01d437a4-b1e1-4385-996f-f72c4613d017",
+      "name": "Normaliser et classer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.lien }}",
+        "options": {}
+      },
+      "id": "d12913fe-e510-4f06-8e5a-3ca6349bef1f",
+      "name": "Dédoublonner (lien)",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garde uniquement les colonnes du registre (section 7 de l'énoncé)\nreturn $input.all().map(i => ({ json: {\n  date: i.json.date,\n  source: i.json.source,\n  titre: i.json.titre,\n  lien: i.json.lien,\n  categorie_ia: i.json.categorie_ia,\n  score: '',\n  decision: '',\n  commentaire: '',\n}}));\n"
+      },
+      "id": "4a272f69-9e40-43c3-93a0-ee06512101c5",
+      "name": "Colonnes du registre",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "COLLE_ICI_L_ID_DU_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Feuille 1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9b0554ff-8f36-4361-9449-163032da32d8",
+      "name": "Ajouter au registre",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Ne garde que les urgents (5 maximum par exécution pour ne pas spammer)\nreturn $input.all().filter(i => i.json.categorie_ia === 'urgent').slice(0, 5);\n"
+      },
+      "id": "50644698-cc14-4a50-89d0-0b5ddd87b3f9",
+      "name": "Urgents seulement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "COLLE_ICI_TON_CHAT_ID",
+        "text": "=🚨 Veille KILIMA : élément urgent\n\n{{ $json.titre }}\n{{ $json.lien }}\n\nSource : {{ $json.source }}\nRaison : {{ $json.raison }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "32aaed8b-7990-45ad-a0f7-dcb7926b327c",
+      "name": "Alerte Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        220
+      ]
+    }
+  ],
+  "connections": {
+    "Chaque jour à 7 h": {
+      "main": [
+        [
+          {
+            "node": "Liste des sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test manuel": {
+      "main": [
+        [
+          {
+            "node": "Liste des sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Liste des sources": {
+      "main": [
+        [
+          {
+            "node": "Lire les flux RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire les flux RSS": {
+      "main": [
+        [
+          {
+            "node": "Normaliser et classer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normaliser et classer": {
+      "main": [
+        [
+          {
+            "node": "Dédoublonner (lien)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Colonnes du registre": {
+      "main": [
+        [
+          {
+            "node": "Ajouter au registre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Urgents seulement": {
+      "main": [
+        [
+          {
+            "node": "Alerte Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dédoublonner (lien)": {
+      "main": [
+        [
+          {
+            "node": "Colonnes du registre",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Urgents seulement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Douala"
+  },
+  "pinData": {}
+}
