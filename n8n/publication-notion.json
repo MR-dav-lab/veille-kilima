@@ -1,0 +1,176 @@
+{
+  "name": "Veille KILIMA - 3 Publication Notion",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerOn": "folder",
+        "path": "/home/node/veille/valides",
+        "events": [
+          "add"
+        ],
+        "options": {
+          "usePolling": true,
+          "awaitWriteFinish": true
+        }
+      },
+      "id": "aab3302e-25bb-47bb-88f6-c6c94419a552",
+      "name": "Nouveau brief validé",
+      "type": "n8n-nodes-base.localFileTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "={{ $json.path }}",
+        "options": {}
+      },
+      "id": "3ae719b4-99cc-486c-a7cd-e92fa7d04d00",
+      "name": "Lire le brief",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "options": {}
+      },
+      "id": "a8a59551-42c1-4f50-b734-bfeaa78f1181",
+      "name": "Extraire le texte",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Transforme le brief validé (Markdown) en page Notion\nconst DATABASE_ID = 'COLLE_ICI_L_ID_DE_LA_BASE_BRIEFS';\nconst DEPOT = 'https://github.com/MR-dav-lab/veille-kilima/blob/main/valides/';\n\nconst chemin = $('Nouveau brief validé').first().json.path || '';\nconst fichier = chemin.split('/').pop();\nif (!fichier.endsWith('.md')) return [];\n\nconst texte = ($json.data || '').toString();\nconst lignes = texte.split('\\n');\nconst titre = (lignes.find(l => l.startsWith('# ')) || `# ${fichier}`).slice(2).trim();\nconst semaine = (fichier.match(/\\d{4}-\\d{2}-\\d{2}/) || [''])[0];\nconst urgents = (texte.match(/\\[URGENT\\]/gi) || []).length;\n\nconst rt = s => [{ type: 'text', text: { content: s.slice(0, 1990) } }];\nconst blocs = [];\nfor (const l of lignes) {\n  const t = l.trim();\n  if (!t || t.startsWith('# ') || t.startsWith('```')) continue;\n  if (t.startsWith('## ')) blocs.push({ object: 'block', type: 'heading_2', heading_2: { rich_text: rt(t.slice(3)) } });\n  else if (t.startsWith('- ')) blocs.push({ object: 'block', type: 'bulleted_list_item', bulleted_list_item: { rich_text: rt(t.slice(2)) } });\n  else blocs.push({ object: 'block', type: 'paragraph', paragraph: { rich_text: rt(t) } });\n}\n\nconst url = DEPOT + encodeURIComponent(fichier);\nreturn [{ json: {\n  titre, semaine, urgents, url,\n  notionBody: {\n    parent: { database_id: DATABASE_ID },\n    properties: {\n      'Titre': { title: rt(titre) },\n      'Semaine': { rich_text: rt(semaine) },\n      'Urgents': { number: urgents },\n      'Lien GitHub': { url },\n    },\n    children: blocs.slice(0, 100),\n  },\n}}];\n"
+      },
+      "id": "0e4eea67-03ab-4788-b515-18fac6f82157",
+      "name": "Préparer la page Notion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.notion.com/v1/pages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "notionApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Notion-Version",
+              "value": "2022-06-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.notionBody) }}",
+        "options": {}
+      },
+      "id": "8f996527-6a1a-4c3f-9be7-45913b17a3a8",
+      "name": "Créer la page dans Briefs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "COLLE_ICI_TON_CHAT_ID",
+        "text": "=📢 Brief publié : {{ $('Préparer la page Notion').item.json.titre }}\n\nNotion : {{ $json.url }}\nGitHub : {{ $('Préparer la page Notion').item.json.url }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "470c071d-afd3-4579-b3e8-c3407b7513cf",
+      "name": "Prévenir sur Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Nouveau brief validé": {
+      "main": [
+        [
+          {
+            "node": "Lire le brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire le brief": {
+      "main": [
+        [
+          {
+            "node": "Extraire le texte",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraire le texte": {
+      "main": [
+        [
+          {
+            "node": "Préparer la page Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer la page Notion": {
+      "main": [
+        [
+          {
+            "node": "Créer la page dans Briefs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer la page dans Briefs": {
+      "main": [
+        [
+          {
+            "node": "Prévenir sur Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Douala"
+  },
+  "pinData": {}
+}

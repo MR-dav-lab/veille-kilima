@@ -1,0 +1,143 @@
+{
+  "name": "Veille KILIMA - 2 Export du lundi",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "40a09056-dd68-4d38-9abb-8f1bddc5cb71",
+      "name": "Chaque lundi à 8 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "67caf118-ea05-499d-92b4-df64fda1d21b",
+      "name": "Test manuel",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "COLLE_ICI_L_ID_DU_SHEET",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Feuille 1",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "631c1963-1383-4dc9-8a7e-9e0d4a608cd8",
+      "name": "Lire le registre",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Garde les éléments retenus des 7 derniers jours et prépare le fichier JSON\nconst limite = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);\nconst norm = s => (s || '').toString().trim().toLowerCase();\nconst retenus = $input.all()\n  .map(i => i.json)\n  .filter(r => norm(r.decision).startsWith('retenu'))\n  .filter(r => !r.date || r.date.toString() >= limite)\n  .map(r => ({ date: r.date, source: r.source, titre: r.titre, lien: r.lien,\n               categorie_ia: r.categorie_ia, score: r.score, decision: r.decision, commentaire: r.commentaire }));\n\nconst semaine = $now.setZone('Africa/Douala').toFormat('yyyy-MM-dd');\nconst contenu = {\n  semaine,\n  genere_le: new Date().toISOString(),\n  nombre_retenus: retenus.length,\n  nombre_urgents: retenus.filter(r => norm(r.categorie_ia) === 'urgent').length,\n  elements: retenus,\n};\nconst fichier = `semaine-${semaine}.json`;\nreturn [{\n  json: { fichier, nombre_retenus: retenus.length },\n  binary: { data: { data: Buffer.from(JSON.stringify(contenu, null, 2)).toString('base64'),\n                    mimeType: 'application/json', fileName: fichier, fileExtension: 'json' } },\n}];\n"
+      },
+      "id": "292863d1-cde2-4f71-b69f-d5c0e9bf9fcc",
+      "name": "Retenus de la semaine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "=/home/node/veille/veille/{{ $json.fichier }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "7f48065b-66c7-4104-9d4c-fa936f75512f",
+      "name": "Écrire dans veille/",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        720,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "Chaque lundi à 8 h": {
+      "main": [
+        [
+          {
+            "node": "Lire le registre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test manuel": {
+      "main": [
+        [
+          {
+            "node": "Lire le registre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lire le registre": {
+      "main": [
+        [
+          {
+            "node": "Retenus de la semaine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retenus de la semaine": {
+      "main": [
+        [
+          {
+            "node": "Écrire dans veille/",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Douala"
+  },
+  "pinData": {}
+}
